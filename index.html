@@ -70,6 +70,7 @@ main{max-width:1100px;margin:auto;padding:16px}
 <button class="acc" id="addAuto">追加して自動収集</button>
 <button class="ghost" id="addOnly">追加のみ</button>
 </div>
+<div class="row" style="margin-top:8px"><button class="ghost" id="bulk">未収集をまとめて自動収集</button></div>
 <p class="muted" id="addMsg" style="margin:8px 0 0"></p>
 </div>
 <input id="q" placeholder="社名・メモで検索">
@@ -399,28 +400,52 @@ async function listModels(){
 function parseJson(t){const m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('AIの返答を読み取れませんでした');return JSON.parse(m[0])}
 function busy(btn,msgEl,on,msg){btn.disabled=on;msgEl.textContent=msg||''}
 
-async function collect(){
- const c=cur,btn=$('collect'),m=$('collectMsg');pane('info');
- busy(btn,m,true,'Webを調べています…(30秒〜1分)');
- try{
-  const keys=INFO.map(([k,l,h])=>`"${k}": "${l}(${h})"`).join(',\n');
-  const {text,cites}=await claude(`あなたは就活生の企業研究を手伝うリサーチャーです。日本企業「${c.name}」${c.url?`(公式サイト: ${c.url})`:''}についてWeb検索で調べ、就活生向けに日本語で要点をまとめてください。
+async function collectFor(c){
+ const keys=INFO.map(([k,l,h])=>`"${k}": "${l}(${h})"`).join(',\n');
+ const {text,cites}=await claude(`あなたは就活生の企業研究を手伝うリサーチャーです。日本企業「${c.name}」${c.url?`(公式サイト: ${c.url})`:''}についてWeb検索で調べ、就活生向けに日本語で要点をまとめてください。
 公式サイト・IR・採用ページ・信頼できる報道を優先し、確認できなかったことは推測せず「未確認」と書いてください。各項目は箇条書き(「・」始まり)で3〜6行程度。
 最後に、次のキーを持つJSONオブジェクトだけを出力してください(前後に説明文を書かない):
 {
+"url": "公式サイトのトップページURL(検索で確認できたもののみ。不明なら空文字)",
 ${keys},
 "sources": [{"title":"ページ名","url":"https://..."}]
 }`,{search:true,max:6000});
-  const j=parseJson(text);
-  INFO.forEach(([k])=>{if(j[k]&&!c.info[k])c.info[k]=j[k];else if(j[k]&&c.info[k]!==j[k])c.info[k]=c.info[k]+'\n\n[自動収集]\n'+j[k]});
-  const all=[...(j.sources||[]),...cites].filter(s=>safeUrl(s.url));
-  const seen=new Set((c.sources||[]).map(s=>s.url));c.sources=c.sources||[];
-  all.forEach(s=>{if(!seen.has(s.url)){seen.add(s.url);c.sources.push({url:s.url,title:s.title||''})}});
-  c.sources=c.sources.slice(0,20);touch();
-  if(cur===c)renderInfo();busy(btn,m,false,'収集しました。内容は必ず情報源で確かめてください。');
- }catch(e){busy(btn,m,false,'失敗: '+e.message)}
+ const j=parseJson(text);
+ if(!c.url&&safeUrl(j.url))c.url=j.url;
+ INFO.forEach(([k])=>{if(j[k]&&!c.info[k])c.info[k]=j[k];else if(j[k]&&c.info[k]!==j[k])c.info[k]=c.info[k]+'\n\n[自動収集]\n'+j[k]});
+ const all=[...(j.sources||[]),...cites].filter(s=>safeUrl(s.url));
+ const seen=new Set((c.sources||[]).map(s=>s.url));c.sources=c.sources||[];
+ all.forEach(s=>{if(!seen.has(s.url)){seen.add(s.url);c.sources.push({url:s.url,title:s.title||''})}});
+ c.sources=c.sources.slice(0,20);c.collected=Date.now();c.updated=Date.now();persist();
+}
+async function collect(){
+ const c=cur,btn=$('collect'),m=$('collectMsg');pane('info');
+ busy(btn,m,true,'Webを調べています…(30秒〜1分)');
+ try{await collectFor(c);if(cur===c){$('dUrl').value=c.url||'';renderInfo()}busy(btn,m,false,'収集しました。内容は必ず情報源で確かめてください。')}
+ catch(e){busy(btn,m,false,'失敗: '+e.message)}
+}
+let bulkStop=false;
+async function bulkCollect(){
+ const btn=$('bulk'),m=$('addMsg');
+ if(btn.dataset.run){bulkStop=true;btn.textContent='止めています…';return}
+ const todo=S.cos.filter(c=>!c.collected);
+ if(!todo.length){m.textContent='全社収集済みです';return}
+ btn.dataset.run=1;bulkStop=false;btn.textContent='止める';let ok=0,ng=[];
+ for(let i=0;i<todo.length&&!bulkStop;i++){
+  const c=todo[i];m.textContent=`${i+1}/${todo.length} ${c.name} を収集中…(成功${ok})`;
+  try{await collectFor(c);ok++}
+  catch(e){
+   if(/quota|rate|429|RESOURCE_EXHAUSTED/i.test(e.message)){m.textContent='回数制限にかかったので60秒待ちます…';await new Promise(r=>setTimeout(r,60000));try{await collectFor(c);ok++}catch(e2){ng.push(c.name);if(ng.length>=3&&!ok){m.textContent='失敗が続いたので止めました: '+e2.message;break}}}
+   else{ng.push(c.name);if(ng.length>=3&&!ok){m.textContent='失敗が続いたので止めました: '+e.message;break}}
+  }
+  renderList();await new Promise(r=>setTimeout(r,4000));
+ }
+ delete btn.dataset.run;btn.textContent='未収集をまとめて自動収集';
+ if(!/止めました/.test(m.textContent))m.textContent=`完了: 成功${ok}社`+(ng.length?` / 失敗: ${ng.join('、')}`:'');
+ renderList();
 }
 $('collect').onclick=collect;
+$('bulk').onclick=bulkCollect;
 
 $('aiScore').onclick=async()=>{
  const c=cur,btn=$('aiScore'),m=$('scoreMsg');
