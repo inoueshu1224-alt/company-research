@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企業研究ノート</title>
+<meta name="description" content="就活の企業研究アプリ。企業情報の自動収集、就活軸との照合、企業比較マップ、面接前の確認シート。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0c3242);--ink:light-dark(#06222e,#e4f4f9);--sub:light-dark(#3f5f6b,#9cc1cd);--line:light-dark(#b9dbe6,#1d4a5c);--acc:#ff2e7e;--k1:#ff2e7e;--k2:#f2a100;--k3:#2f8fd8;--k4:#8a9aa0;--k0:#c4cfd3}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk","Noto Sans JP",sans-serif;line-height:1.15;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+textarea{min-height:90px;resize:vertical}
+button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;min-height:44px;background:var(--ink);color:var(--bg);font-weight:700}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.acc{background:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+a{color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg);padding:12px 16px}
+header .in{max-width:1100px;margin:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:22px;flex:1}
+nav{display:flex;gap:4px}
+nav button{background:transparent;color:var(--bg);opacity:.65;padding:8px 12px}
+nav button.on{opacity:1;background:var(--acc);color:#fff}
+main{max-width:1100px;margin:auto;padding:16px}
+.view{display:none}.view.on{display:block}
+.card{background:var(--card);border-radius:16px;padding:16px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>input{flex:1 1 200px}
+.muted{color:var(--sub);font-size:14px}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;color:#fff}
+.k-本命{background:var(--k1)}.k-確認中{background:var(--k2)}.k-受け皿{background:var(--k3)}.k-対象外{background:var(--k4)}.k-未判定{background:var(--k0);color:#06222e}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.filters button{min-height:36px;padding:6px 12px;font-size:14px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px}
+.co{background:var(--card);border-radius:16px;padding:14px;cursor:pointer;border:2px solid transparent;text-align:left;color:var(--ink);font-weight:400;display:block;width:100%}
+.co:hover{border-color:var(--acc)}
+.co h3{font-size:19px;margin:6px 0}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.empty{text-align:center;padding:40px 16px}
+.empty h2{font-size:28px;margin-bottom:8px}
+</style>
+</head>
+<body>
+<header><div class="in">
+<h1>企業研究ノート</h1>
+<nav>
+<button data-v="list" class="on">企業</button>
+<button data-v="map">比較</button>
+<button data-v="settings">設定</button>
+</nav>
+</div></header>
+
+<main>
+<!-- 企業一覧 -->
+<section id="v-list" class="view on">
+<div class="card">
+<h2 style="font-size:20px;margin-bottom:10px">企業を追加</h2>
+<div class="row">
+<input id="newName" placeholder="社名(例: リンクアンドモチベーション)">
+<input id="newUrl" placeholder="公式サイトURL(任意)">
+<button class="acc" id="addAuto">追加して自動収集</button>
+<button class="ghost" id="addOnly">追加のみ</button>
+</div>
+<p class="muted" id="addMsg" style="margin:8px 0 0"></p>
+</div>
+<input id="q" placeholder="社名・メモで検索">
+<div class="filters" id="filters"></div>
+<div class="list" id="list"></div>
+</section>
+
+<style>
+.detail-head{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.detail-head h2{font-size:clamp(26px,5vw,40px);flex:1 1 260px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--line);margin:14px 0;overflow-x:auto}
+.tabs button{background:transparent;color:var(--sub);border-radius:10px 10px 0 0;flex:none}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+.pane{display:none}.pane.on{display:block}
+.field{margin-bottom:14px}
+.field label{display:block;font-weight:700;font-size:14px;margin-bottom:4px}
+.axis{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.axis .nm{font-weight:700}
+.dots{display:flex;gap:4px}
+.dots button{width:40px;padding:0;min-height:40px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+.dots button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.axis input{grid-column:1/-1;font-size:15px}
+.score-big{font-family:"Space Grotesk";font-size:48px;font-weight:700;line-height:1}
+.sources a{display:block;font-size:14px;overflow-wrap:anywhere;padding:3px 0}
+.flow{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.flow label{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:var(--bg)}
+.flow input{width:22px;height:22px;flex:none}
+</style>
+<!-- 企業詳細 -->
+<section id="v-detail" class="view">
+<button class="ghost" id="back" style="margin-bottom:12px">← 一覧へ</button>
+<div class="card">
+<div class="detail-head">
+<h2 id="dName"></h2>
+<select id="dKubun" style="width:auto"><option>未判定</option><option>本命</option><option>確認中</option><option>受け皿</option><option>対象外</option></select>
+</div>
+<div class="row" style="margin-top:10px">
+<input id="dUrl" placeholder="公式サイトURL">
+<input id="dStage" placeholder="選考状況(例: 一次面接 1/15)">
+</div>
+<div class="tabs" id="dTabs">
+<button data-p="info" class="on">企業情報</button>
+<button data-p="axis">軸との照合</button>
+<button data-p="sheet">面接シート</button>
+</div>
+
+<div class="pane on" id="p-info">
+<div class="row" style="margin-bottom:12px">
+<button class="acc" id="collect">Webから自動収集</button>
+<span class="muted" id="collectMsg"></span>
+</div>
+<div id="infoFields"></div>
+<div class="field"><label>情報源</label><div class="sources" id="sources"><span class="muted">まだありません</span></div></div>
+</div>
+
+<div class="pane" id="p-axis">
+<div class="row" style="justify-content:space-between">
+<div><div class="muted">軸との親和性</div><div class="score-big" id="dScore">–</div></div>
+<button class="acc" id="aiScore">AIに採点案を出させる</button>
+</div>
+<p class="muted" id="scoreMsg"></p>
+<h3 style="font-size:17px;margin-top:8px">志望区分の判定順</h3>
+<div class="flow" id="flow"></div>
+<div id="axisList"></div>
+</div>
+
+<div class="pane" id="p-sheet">
+<div class="row" style="margin-bottom:12px">
+<button class="acc" id="aiSheet">逆質問・確認点の下書き</button>
+<button class="ghost" id="interview">面接直前モード</button>
+<span class="muted" id="sheetMsg"></span>
+</div>
+<div id="sheetFields"></div>
+</div>
+
+<div class="row" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+<button class="ghost" id="copyMd">Markdownでコピー(Obsidian用)</button>
+<button class="ghost" id="del" style="color:var(--acc)">削除</button>
+</div>
+</div>
+</section>
+
+<style>
+#interviewView{position:fixed;inset:0;z-index:20;background:var(--ink);color:var(--bg);overflow:auto;padding:20px;display:none}
+#interviewView.on{display:block}
+#interviewView .in{max-width:760px;margin:auto}
+#interviewView h2{font-size:clamp(30px,7vw,48px);margin:8px 0 20px}
+#interviewView h3{color:var(--acc);font-size:15px;margin:22px 0 6px}
+#interviewView p{font-size:18px;white-space:pre-wrap;margin:0}
+#interviewView button{background:var(--acc);color:#fff}
+</style>
+<div id="interviewView"><div class="in">
+<button id="closeIv">閉じる</button>
+<div id="ivBody"></div>
+</div></div>
+
+<style>
+.mapwrap{position:relative;width:100%;aspect-ratio:1/1;max-height:640px;background:var(--card);border-radius:16px}
+.mapwrap svg{width:100%;height:100%;display:block}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0;font-size:14px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px;background:var(--c)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--card);border-radius:12px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+td.c{cursor:pointer;font-weight:700}
+</style>
+<!-- 比較 -->
+<section id="v-map" class="view">
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:10px">軸の上に企業を並べる</h2>
+<div class="row">
+<label style="flex:1 1 200px">横軸<select id="mx"></select></label>
+<label style="flex:1 1 200px">縦軸<select id="my"></select></label>
+</div>
+<div class="legend">
+<span style="--c:var(--k1)">本命</span><span style="--c:var(--k2)">確認中</span><span style="--c:var(--k3)">受け皿</span><span style="--c:var(--k4)">対象外</span><span style="--c:var(--k0)">未判定</span>
+</div>
+<div class="mapwrap"><svg id="map"></svg></div>
+<p class="muted">点を押すとその企業を開きます。採点していない軸は中央(3)に置いています。</p>
+</div>
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:10px">採点表(親和性の高い順)</h2>
+<div class="scroll"><table id="cmp"></table></div>
+</div>
+</section>
+
+<!-- 設定 -->
+<section id="v-settings" class="view">
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:6px">Claude API(自動収集・AI機能)</h2>
+<p class="muted">キーはこのブラウザの中だけに保存され、GitHubには上がりません。API利用料は自分のAnthropicアカウントにかかります。</p>
+<div class="field"><label for="apiKey">APIキー</label><input id="apiKey" type="password" autocomplete="off" placeholder="sk-ant-..."></div>
+<div class="field"><label for="model">モデル</label><input id="model"></div>
+<button id="saveApi">保存</button> <span class="muted" id="apiMsg"></span>
+</div>
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:6px">自分の就活軸メモ</h2>
+<p class="muted">AIの採点・下書きの前提として渡します。このブラウザ内だけに保存。</p>
+<textarea id="myAxis" style="min-height:140px" placeholder="例: 自律的動機づけを促進する社会設計がしたい。早く仕組みづくりに触れられること、実行まで自分でやれることを重視…"></textarea>
+<button id="saveAxis" style="margin-top:8px">保存</button>
+</div>
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:6px">照合する軸</h2>
+<p class="muted">名前・説明・重み(0〜3)を編集できます。</p>
+<div id="axesEdit"></div>
+<div class="row" style="margin-top:10px"><button class="ghost" id="addAxis">軸を追加</button><button id="saveAxes">保存</button></div>
+</div>
+<div class="card">
+<h2 style="font-size:22px;margin-bottom:6px">データの持ち出し</h2>
+<p class="muted">データはこのブラウザに保存されています。端末を変えるときやバックアップはJSONで。</p>
+<div class="row">
+<button class="ghost" id="exp">JSONを書き出す</button>
+<label class="ghost" style="border:1px solid var(--line);border-radius:10px;padding:10px 16px;cursor:pointer;font-weight:700">JSONを読み込む<input type="file" id="imp" accept=".json" hidden></label>
+</div>
+</div>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'';
+const KUBUN=['本命','確認中','受け皿','対象外','未判定'];
+const KCOL={本命:'var(--k1)',確認中:'var(--k2)',受け皿:'var(--k3)',対象外:'var(--k4)',未判定:'var(--k0)'};
+const INFO=[
+ ['overview','会社概要','設立・規模・ミッション'],
+ ['business','事業・ソリューション','何を誰に提供して稼いでいるか'],
+ ['hr','人事制度・組織','評価・育成・配属・キャリアパス'],
+ ['youth','若手の裁量・成長環境','何年目で何を任されるか'],
+ ['culture','社風・働き方','自律性を支える文化か、統制型か'],
+ ['recruit','選考情報','選考フロー・時期・職種'],
+ ['news','最近の動き','直近のニュース・中計・新規事業'],
+ ['concerns','気になる点・リスク','懸念、確かめたいこと'],
+];
+const SHEET=[
+ ['motive','志望動機(この会社でなければならない理由)'],
+ ['fit','自分の軸・経験とのつながり'],
+ ['points','押さえておく企業理解のポイント'],
+ ['questions','逆質問'],
+ ['worries','聞かれそうな懸念と返し方'],
+];
+const FLOW=[
+ ['notControl','統制型ではない(自律性を支える文化がある)'],
+ ['path','入口と、やりたい仕事までの道筋が見える'],
+ ['okIfFail','本命に落ちても行ってよいと思える'],
+];
+const DEF_AXES=[
+ {id:'a1',name:'統制型でないか',desc:'自律性を支える文化・マネジメントか',w:3},
+ {id:'a2',name:'仕組みづくりまでの近さ',desc:'評価・目標・育成の仕組みに早く触れられるか',w:3},
+ {id:'a3',name:'実行まで自分でやれる',desc:'提言で終わらず実行まで担えるか',w:3},
+ {id:'a4',name:'人と組織に触れる機会',desc:'働く人の動機づけに日常的に関われるか',w:2},
+ {id:'a5',name:'若手が仮説を試せる余地',desc:'若手の裁量の大きさ',w:2},
+ {id:'a6',name:'成長期の勢い',desc:'規模感・成長フェーズ',w:1},
+];
+const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let S={
+ cos:load('cr.cos',[]),
+ axes:load('cr.axes',DEF_AXES),
+ key:load('cr.key',''),
+ model:load('cr.model','claude-sonnet-5-5'),
+ myAxis:load('cr.myAxis',''),
+};
+let cur=null,filter='すべて';
+const persist=()=>save('cr.cos',S.cos);
+const byId=id=>S.cos.find(c=>c.id===id);
+const total=c=>{let s=0,m=0;for(const a of S.axes){const v=c.scores?.[a.id]?.v;if(v){s+=v*a.w;m+=5*a.w}}return m?Math.round(s/m*100):null};
+
+/* ---- views ---- */
+function show(v){
+ document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v||(v==='detail'&&b.dataset.v==='list')));
+ if(v==='list')renderList();if(v==='map')renderMap();if(v==='settings')renderSettings();
+ scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+
+/* ---- list ---- */
+function renderList(){
+ const counts={};S.cos.forEach(c=>counts[c.kubun]=(counts[c.kubun]||0)+1);
+ $('filters').innerHTML=['すべて',...KUBUN].map(k=>`<button class="${filter===k?'':'ghost'}" data-f="${k}">${k} ${k==='すべて'?S.cos.length:(counts[k]||0)}</button>`).join('');
+ $('filters').querySelectorAll('button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;renderList()});
+ const q=$('q').value.trim().toLowerCase();
+ const cos=S.cos.filter(c=>(filter==='すべて'||c.kubun===filter)&&(!q||JSON.stringify(c).toLowerCase().includes(q)))
+  .sort((a,b)=>KUBUN.indexOf(a.kubun)-KUBUN.indexOf(b.kubun)||(total(b)??-1)-(total(a)??-1));
+ if(!S.cos.length){$('list').innerHTML=`<div class="empty card" style="grid-column:1/-1"><h2>最初の1社を追加しよう</h2><p class="muted">社名を入れて「追加して自動収集」を押すと、Webから概要・事業・人事制度などを集めます(設定でAPIキーが必要)。</p></div>`;return}
+ $('list').innerHTML=cos.map(c=>{const t=total(c);return `<button class="co" data-id="${c.id}">
+  <span class="chip k-${esc(c.kubun)}">${esc(c.kubun)}</span>
+  <h3>${esc(c.name)}</h3>
+  <div class="muted">${esc(c.stage||'選考状況 未入力')}</div>
+  <div class="muted" style="margin-top:4px">${esc((c.info?.business||c.info?.overview||'').slice(0,60))}</div>
+  <div class="bar"><i style="width:${t??0}%"></i></div>
+  <div class="muted" style="font-size:13px">親和性 ${t??'未採点'}${t!=null?'%':''}</div></button>`}).join('')||'<p class="muted">該当なし</p>';
+ $('list').querySelectorAll('.co').forEach(b=>b.onclick=()=>openCo(b.dataset.id));
+}
+$('q').oninput=renderList;
+
+function addCo(auto){
+ const name=$('newName').value.trim();if(!name){$('addMsg').textContent='社名を入れてください';return}
+ const c={id:'c'+Date.now(),name,url:$('newUrl').value.trim(),kubun:'未判定',stage:'',info:{},sources:[],scores:{},flow:{},sheet:{},updated:Date.now()};
+ S.cos.push(c);persist();$('newName').value='';$('newUrl').value='';$('addMsg').textContent='';
+ openCo(c.id);if(auto)collect();
+}
+$('addAuto').onclick=()=>addCo(true);$('addOnly').onclick=()=>addCo(false);
+
+/* ---- detail ---- */
+function openCo(id){
+ cur=byId(id);if(!cur)return;
+ $('dName').textContent=cur.name;$('dKubun').value=cur.kubun;$('dUrl').value=cur.url||'';$('dStage').value=cur.stage||'';
+ renderInfo();renderAxis();renderSheet();pane('info');show('detail');
+}
+function touch(){cur.updated=Date.now();persist()}
+$('back').onclick=()=>show('list');
+$('dKubun').onchange=e=>{cur.kubun=e.target.value;touch()};
+$('dUrl').onchange=e=>{cur.url=e.target.value.trim();touch()};
+$('dStage').onchange=e=>{cur.stage=e.target.value;touch()};
+function pane(p){document.querySelectorAll('#dTabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));document.querySelectorAll('.pane').forEach(e=>e.classList.toggle('on',e.id==='p-'+p))}
+document.querySelectorAll('#dTabs button').forEach(b=>b.onclick=()=>pane(b.dataset.p));
+
+function renderInfo(){
+ $('infoFields').innerHTML=INFO.map(([k,l,h])=>`<div class="field"><label for="i-${k}">${l}</label><textarea id="i-${k}" data-k="${k}" placeholder="${h}">${esc(cur.info?.[k])}</textarea></div>`).join('');
+ $('infoFields').querySelectorAll('textarea').forEach(t=>t.oninput=()=>{cur.info[t.dataset.k]=t.value;touch()});
+ const src=(cur.sources||[]).filter(s=>safeUrl(s.url));
+ $('sources').innerHTML=src.length?src.map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title||s.url)}</a>`).join(''):'<span class="muted">まだありません</span>';
+}
+function renderAxis(){
+ const t=total(cur);$('dScore').textContent=t==null?'–':t+'%';
+ cur.flow=cur.flow||{};
+ $('flow').innerHTML=FLOW.map(([k,l],i)=>`<label><input type="checkbox" data-k="${k}" ${cur.flow[k]?'checked':''}>${i+1}. ${l}</label>`).join('');
+ $('flow').querySelectorAll('input').forEach(i=>i.onchange=()=>{cur.flow[i.dataset.k]=i.checked;touch()});
+ $('axisList').innerHTML=S.axes.map(a=>{const s=cur.scores?.[a.id]||{};return `<div class="axis">
+  <div><div class="nm">${esc(a.name)} <span class="muted">×${a.w}</span></div><div class="muted">${esc(a.desc)}</div></div>
+  <div class="dots" data-a="${a.id}">${[1,2,3,4,5].map(n=>`<button class="${s.v===n?'on':''}" data-n="${n}" aria-label="${n}点">${n}</button>`).join('')}</div>
+  <input data-a="${a.id}" placeholder="根拠・メモ" value="${esc(s.note)}"></div>`}).join('');
+ $('axisList').querySelectorAll('.dots button').forEach(b=>b.onclick=()=>{const a=b.parentElement.dataset.a,n=+b.dataset.n;cur.scores[a]=cur.scores[a]||{};cur.scores[a].v=cur.scores[a].v===n?null:n;touch();renderAxis()});
+ $('axisList').querySelectorAll('input').forEach(i=>i.oninput=()=>{const a=i.dataset.a;cur.scores[a]=cur.scores[a]||{};cur.scores[a].note=i.value;touch()});
+}
+function renderSheet(){
+ $('sheetFields').innerHTML=SHEET.map(([k,l])=>`<div class="field"><label for="s-${k}">${l}</label><textarea id="s-${k}" data-k="${k}">${esc(cur.sheet?.[k])}</textarea></div>`).join('');
+ $('sheetFields').querySelectorAll('textarea').forEach(t=>t.oninput=()=>{cur.sheet[t.dataset.k]=t.value;touch()});
+}
+$('del').onclick=()=>{
+ const b=$('del');
+ if(b.dataset.sure){S.cos=S.cos.filter(c=>c!==cur);persist();b.textContent='削除';delete b.dataset.sure;show('list')}
+ else{b.dataset.sure=1;b.textContent='もう一度押すと削除';setTimeout(()=>{b.textContent='削除';delete b.dataset.sure},3000)}
+};
+function toMd(c){
+ const L=[`# ${c.name}`,'',`- 志望区分: ${c.kubun}`,`- 選考状況: ${c.stage||''}`,`- URL: ${c.url||''}`,`- 親和性: ${total(c)??'未採点'}`,''];
+ INFO.forEach(([k,l])=>{if(c.info?.[k])L.push(`## ${l}`,c.info[k],'')});
+ L.push('## 軸との照合');S.axes.forEach(a=>{const s=c.scores?.[a.id];L.push(`- ${a.name}: ${s?.v??'-'} ${s?.note?'/ '+s.note:''}`)});L.push('');
+ SHEET.forEach(([k,l])=>{if(c.sheet?.[k])L.push(`## ${l}`,c.sheet[k],'')});
+ if(c.sources?.length){L.push('## 情報源');c.sources.forEach(s=>L.push(`- [${s.title||s.url}](${s.url})`))}
+ return L.join('\n');
+}
+$('copyMd').onclick=async()=>{try{await navigator.clipboard.writeText(toMd(cur));$('copyMd').textContent='コピーしました'}catch(e){$('copyMd').textContent='コピーできませんでした'}setTimeout(()=>$('copyMd').textContent='Markdownでコピー(Obsidian用)',2000)};
+
+/* ---- interview mode ---- */
+$('interview').onclick=()=>{
+ const c=cur,blk=(t,v)=>v?`<h3>${t}</h3><p>${esc(v)}</p>`:'';
+ $('ivBody').innerHTML=`<h2>${esc(c.name)}</h2>`+blk('志望動機',c.sheet.motive)+blk('軸・経験とのつながり',c.sheet.fit)+blk('企業理解のポイント',c.sheet.points)+blk('事業',c.info.business)+blk('人事制度・組織',c.info.hr)+blk('最近の動き',c.info.news)+blk('逆質問',c.sheet.questions)+blk('懸念への返し',c.sheet.worries);
+ $('interviewView').classList.add('on');
+};
+$('closeIv').onclick=()=>$('interviewView').classList.remove('on');
+
+/* ---- Claude API ---- */
+async function claude(prompt,{search=false,max=4000}={}){
+ if(!S.key)throw new Error('設定でAPIキーを入れてください');
+ const body={model:S.model,max_tokens:max,messages:[{role:'user',content:prompt}]};
+ if(search)body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:6}];
+ const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':S.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify(body)});
+ const j=await r.json();
+ if(!r.ok)throw new Error(j.error?.message||('HTTP '+r.status));
+ const text=j.content.filter(b=>b.type==='text').map(b=>b.text).join('\n');
+ const cites=[];j.content.forEach(b=>(b.citations||[]).forEach(x=>x.url&&cites.push({url:x.url,title:x.title})));
+ j.content.filter(b=>b.type==='web_search_tool_result'&&Array.isArray(b.content)).forEach(b=>b.content.forEach(x=>x.url&&cites.push({url:x.url,title:x.title})));
+ return{text,cites};
+}
+function parseJson(t){const m=t.match(/\{[\s\S]*\}/);if(!m)throw new Error('AIの返答を読み取れませんでした');return JSON.parse(m[0])}
+function busy(btn,msgEl,on,msg){btn.disabled=on;msgEl.textContent=msg||''}
+
+async function collect(){
+ const c=cur,btn=$('collect'),m=$('collectMsg');pane('info');
+ busy(btn,m,true,'Webを調べています…(30秒〜1分)');
+ try{
+  const keys=INFO.map(([k,l,h])=>`"${k}": "${l}(${h})"`).join(',\n');
+  const {text,cites}=await claude(`あなたは就活生の企業研究を手伝うリサーチャーです。日本企業「${c.name}」${c.url?`(公式サイト: ${c.url})`:''}についてWeb検索で調べ、就活生向けに日本語で要点をまとめてください。
+公式サイト・IR・採用ページ・信頼できる報道を優先し、確認できなかったことは推測せず「未確認」と書いてください。各項目は箇条書き(「・」始まり)で3〜6行程度。
+最後に、次のキーを持つJSONオブジェクトだけを出力してください(前後に説明文を書かない):
+{
+${keys},
+"sources": [{"title":"ページ名","url":"https://..."}]
+}`,{search:true,max:6000});
+  const j=parseJson(text);
+  INFO.forEach(([k])=>{if(j[k]&&!c.info[k])c.info[k]=j[k];else if(j[k]&&c.info[k]!==j[k])c.info[k]=c.info[k]+'\n\n[自動収集]\n'+j[k]});
+  const all=[...(j.sources||[]),...cites].filter(s=>safeUrl(s.url));
+  const seen=new Set((c.sources||[]).map(s=>s.url));c.sources=c.sources||[];
+  all.forEach(s=>{if(!seen.has(s.url)){seen.add(s.url);c.sources.push({url:s.url,title:s.title||''})}});
+  c.sources=c.sources.slice(0,20);touch();
+  if(cur===c)renderInfo();busy(btn,m,false,'収集しました。内容は必ず情報源で確かめてください。');
+ }catch(e){busy(btn,m,false,'失敗: '+e.message)}
+}
+$('collect').onclick=collect;
+
+$('aiScore').onclick=async()=>{
+ const c=cur,btn=$('aiScore'),m=$('scoreMsg');
+ busy(btn,m,true,'採点案を作っています…');
+ try{
+  const axes=S.axes.map(a=>`- ${a.id}: ${a.name}(${a.desc})`).join('\n');
+  const info=INFO.map(([k,l])=>c.info[k]?`【${l}】\n${c.info[k]}`:'').filter(Boolean).join('\n\n');
+  if(!info)throw new Error('先に企業情報を集めるか書いてください');
+  const {text}=await claude(`就活生の企業選びを手伝ってください。以下の企業情報だけを根拠に、各軸を1〜5で採点してください。情報が足りない軸は3にして、理由に「情報不足: 何を確かめるべきか」を書いてください。迎合せず厳しめに。
+${S.myAxis?`\n本人の就活軸:\n${S.myAxis}\n`:''}
+軸:
+${axes}
+
+企業「${c.name}」の情報:
+${info}
+
+JSONだけを出力: {"scores":{"a1":{"v":3,"note":"理由(40字以内)"}}, "summary":"全体所見(80字以内)"}`,{max:2000});
+  const j=parseJson(text);
+  Object.entries(j.scores||{}).forEach(([k,s])=>{if(S.axes.some(a=>a.id===k)){const v=Math.max(1,Math.min(5,Math.round(+s.v)));if(v)c.scores[k]={v,note:String(s.note||'')}}});
+  touch();if(cur===c)renderAxis();busy(btn,m,false,'AI案: '+(j.summary||'')+' (自分の判断で直してください)');
+ }catch(e){busy(btn,m,false,'失敗: '+e.message)}
+};
+
+$('aiSheet').onclick=async()=>{
+ const c=cur,btn=$('aiSheet'),m=$('sheetMsg');
+ busy(btn,m,true,'下書きを作っています…');
+ try{
+  const info=INFO.map(([k,l])=>c.info[k]?`【${l}】\n${c.info[k]}`:'').filter(Boolean).join('\n\n');
+  if(!info)throw new Error('先に企業情報を集めるか書いてください');
+  const {text}=await claude(`就活生の面接準備を手伝ってください。企業「${c.name}」の情報${S.myAxis?'と本人の就活軸':''}をもとに下書きを作ってください。調べれば分かる質問は逆質問に入れないこと。
+${S.myAxis?`本人の就活軸:\n${S.myAxis}\n`:''}
+企業情報:
+${info}
+
+JSONだけを出力:
+{"points":"面接前に押さえる企業理解のポイント(箇条書き5行)","questions":"本人の軸に沿った鋭い逆質問(箇条書き4つ)","worries":"面接官が抱きそうな懸念と返し方の方向性(箇条書き3つ)"}`,{max:2500});
+  const j=parseJson(text);
+  ['points','questions','worries'].forEach(k=>{if(j[k])c.sheet[k]=c.sheet[k]?c.sheet[k]+'\n\n[AI下書き]\n'+j[k]:j[k]});
+  touch();if(cur===c)renderSheet();busy(btn,m,false,'下書きを追加しました。志望動機は自分の言葉で。');
+ }catch(e){busy(btn,m,false,'失敗: '+e.message)}
+};
+
+/* ---- map ---- */
+function axisOpts(sel,def){return S.axes.map(a=>`<option value="${a.id}" ${a.id===def?'selected':''}>${esc(a.name)}</option>`).join('')}
+let mx=load('cr.mx','a2'),my=load('cr.my','a3');
+function renderMap(){
+ if(!S.axes.some(a=>a.id===mx))mx=S.axes[0]?.id;if(!S.axes.some(a=>a.id===my))my=S.axes[1]?.id||mx;
+ $('mx').innerHTML=axisOpts('mx',mx);$('my').innerHTML=axisOpts('my',my);
+ drawMap();renderCmp();
+}
+$('mx').onchange=e=>{mx=e.target.value;save('cr.mx',mx);drawMap()};
+$('my').onchange=e=>{my=e.target.value;save('cr.my',my);drawMap()};
+function drawMap(){
+ const svg=$('map'),W=svg.clientWidth||600,H=svg.clientHeight||600,p=Math.max(40,W*.08);
+ const X=v=>p+(v-1)/4*(W-2*p),Y=v=>H-p-(v-1)/4*(H-2*p);
+ const ax=S.axes.find(a=>a.id===mx),ay=S.axes.find(a=>a.id===my);
+ let g=`<line x1="${X(3)}" y1="${p}" x2="${X(3)}" y2="${H-p}" stroke="var(--line)" stroke-width="2"/><line x1="${p}" y1="${Y(3)}" x2="${W-p}" y2="${Y(3)}" stroke="var(--line)" stroke-width="2"/>`;
+ g+=`<text x="${W-p}" y="${Y(3)-8}" text-anchor="end" fill="var(--sub)" font-size="13">${esc(ax?.name)} →</text><text x="${X(3)+8}" y="${p-12}" fill="var(--sub)" font-size="13">↑ ${esc(ay?.name)}</text>`;
+ const pos={};
+ S.cos.forEach(c=>{
+  let vx=c.scores?.[mx]?.v||3,vy=c.scores?.[my]?.v||3,k=vx+','+vy,n=pos[k]=(pos[k]||0)+1;
+  const x=X(vx)+(n-1)%3*14-14*(n>1),y=Y(vy)+Math.floor((n-1)/3)*22;
+  g+=`<g data-id="${c.id}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="9" fill="${KCOL[c.kubun]}" stroke="var(--card)" stroke-width="2"/><text x="${x+13}" y="${y+5}" font-size="13" font-weight="700" fill="var(--ink)">${esc(c.name.slice(0,10))}</text></g>`;
+ });
+ if(!S.cos.length)g+=`<text x="${W/2}" y="${H/2+30}" text-anchor="middle" fill="var(--sub)">企業を追加すると、ここに並びます</text>`;
+ svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=g;
+ svg.querySelectorAll('g[data-id]').forEach(e=>e.onclick=()=>openCo(e.dataset.id));
+}
+const mapRo=new ResizeObserver(()=>{if($('v-map').classList.contains('on'))drawMap()});mapRo.observe($('map'));
+function renderCmp(){
+ const cos=[...S.cos].sort((a,b)=>(total(b)??-1)-(total(a)??-1));
+ $('cmp').innerHTML=`<tr><th>企業</th><th>区分</th><th>親和性</th>${S.axes.map(a=>`<th>${esc(a.name)}</th>`).join('')}</tr>`+
+  cos.map(c=>`<tr><td class="c" data-id="${c.id}">${esc(c.name)}</td><td><span class="chip k-${esc(c.kubun)}">${esc(c.kubun)}</span></td><td><b>${total(c)??'–'}</b></td>${S.axes.map(a=>`<td>${c.scores?.[a.id]?.v??'–'}</td>`).join('')}</tr>`).join('');
+ $('cmp').querySelectorAll('td.c').forEach(e=>e.onclick=()=>openCo(e.dataset.id));
+}
+
+/* ---- settings ---- */
+function renderSettings(){
+ $('apiKey').value=S.key;$('model').value=S.model;$('myAxis').value=S.myAxis;renderAxesEdit();
+}
+function renderAxesEdit(){
+ $('axesEdit').innerHTML=S.axes.map((a,i)=>`<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)" data-i="${i}">
+  <input data-f="name" value="${esc(a.name)}" placeholder="軸の名前" style="flex:1 1 160px">
+  <input data-f="desc" value="${esc(a.desc)}" placeholder="説明" style="flex:2 1 220px">
+  <select data-f="w" style="width:auto">${[0,1,2,3].map(n=>`<option ${a.w===n?'selected':''}>${n}</option>`).join('')}</select>
+  <button class="ghost" data-del="${i}" aria-label="この軸を削除">×</button></div>`).join('');
+ $('axesEdit').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{readAxes();S.axes.splice(+b.dataset.del,1);renderAxesEdit()});
+}
+function readAxes(){$('axesEdit').querySelectorAll('[data-i]').forEach(r=>{const a=S.axes[+r.dataset.i];a.name=r.querySelector('[data-f=name]').value;a.desc=r.querySelector('[data-f=desc]').value;a.w=+r.querySelector('[data-f=w]').value})}
+$('addAxis').onclick=()=>{readAxes();S.axes.push({id:'a'+Date.now(),name:'',desc:'',w:1});renderAxesEdit()};
+$('saveAxes').onclick=()=>{readAxes();S.axes=S.axes.filter(a=>a.name.trim());save('cr.axes',S.axes);$('saveAxes').textContent='保存しました';setTimeout(()=>$('saveAxes').textContent='保存',1500)};
+$('saveApi').onclick=()=>{S.key=$('apiKey').value.trim();S.model=$('model').value.trim()||'claude-sonnet-5-5';save('cr.key',S.key);save('cr.model',S.model);$('apiMsg').textContent='保存しました'};
+$('saveAxis').onclick=()=>{S.myAxis=$('myAxis').value;save('cr.myAxis',S.myAxis);$('saveAxis').textContent='保存しました';setTimeout(()=>$('saveAxis').textContent='保存',1500)};
+$('exp').onclick=()=>{
+ const blob=new Blob([JSON.stringify({cos:S.cos,axes:S.axes,myAxis:S.myAxis},null,1)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='company-research-'+new Date().toLocaleDateString('sv')+'.json';a.click();
+};
+$('imp').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{const j=JSON.parse(await f.text());if(Array.isArray(j.cos)){const ids=new Set(S.cos.map(c=>c.id));j.cos.forEach(c=>{if(!ids.has(c.id))S.cos.push(c)});persist()}
+  if(Array.isArray(j.axes)&&j.axes.length){S.axes=j.axes;save('cr.axes',S.axes)}if(typeof j.myAxis==='string'&&j.myAxis){S.myAxis=j.myAxis;save('cr.myAxis',S.myAxis)}
+  renderSettings();alertMsg('読み込みました')}catch(err){alertMsg('読み込めませんでした')}
+ e.target.value='';
+};
+function alertMsg(t){$('apiMsg').textContent=t}
+
+renderList();
+}
+</script>
+</body>
+</html>
